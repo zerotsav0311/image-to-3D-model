@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>3D jewellery viewer</title>
+<!-- A standalone viewer for the .glb models: open it with ?src=models/<slug>.glb next to the
+     models folder, or drop a .glb file onto the page. Drag to turn, pinch or scroll to zoom. -->
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }</script>
+<style>
+  html, body { margin: 0; height: 100%; background: radial-gradient(70% 55% at 50% 45%, #2a2418, #0b0a0c 70%); color: #d8d2c4; font: 14px system-ui, sans-serif; }
+  canvas { display: block; touch-action: none; }
+  #hint { position: fixed; inset: auto 0 16px; text-align: center; opacity: 0.6; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="hint">Drop a .glb file here, or open with ?src=models/your-piece.glb</div>
+<script type="module">
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+document.body.appendChild(renderer.domElement)
+const scene = new THREE.Scene()
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+
+// The model is scaled to radius 1 and the camera can never get inside it, so turning stays smooth when zoomed
+const FOV = 30
+const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 50)
+const START = 1 / Math.sin((FOV / 2) * Math.PI / 180) * 1.1
+camera.position.set(0, 0.3, 1).normalize().multiplyScalar(START)
+const controls = new OrbitControls(camera, renderer.domElement)
+Object.assign(controls, { enablePan: false, enableDamping: true, dampingFactor: 0.1, minDistance: 1.6, maxDistance: START * 1.8, minPolarAngle: 0.12, maxPolarAngle: Math.PI - 0.12, autoRotate: true, autoRotateSpeed: 1.6 })
+controls.addEventListener('start', () => (controls.autoRotate = false))
+
+let current = null
+function show(gltf) {
+  if (current) scene.remove(current)
+  const sphere = new THREE.Box3().setFromObject(gltf.scene).getBoundingSphere(new THREE.Sphere())
+  const holder = new THREE.Group()
+  gltf.scene.position.copy(sphere.center).negate()
+  holder.add(gltf.scene)
+  holder.scale.setScalar(1 / sphere.radius)
+  scene.add((current = holder))
+  document.getElementById('hint').style.display = 'none'
+}
+const loader = new GLTFLoader()
+const src = new URLSearchParams(location.search).get('src')
+if (src) loader.load(src, show)
+addEventListener('dragover', (e) => e.preventDefault())
+addEventListener('drop', (e) => {
+  e.preventDefault()
+  const f = e.dataTransfer.files[0]
+  if (f) f.arrayBuffer().then((buf) => loader.parse(buf, '', show))
+})
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight)
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+}
+addEventListener('resize', resize)
+resize()
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera) })
+</script>
+</body>
+</html>
